@@ -86,7 +86,7 @@ async function wake() {
   if (busy || exhausted(state, Date.now())) return
   setState({ ...state, used: state.used + 1 })
   busy = true
-  await session.send({ prompt: "hi", displayPrompt: "hi (cache wakeup)", source })
+  await session.send({ prompt: 'say phrase "cache warmed"', source })
 }
 
 async function historicalExpiry() {

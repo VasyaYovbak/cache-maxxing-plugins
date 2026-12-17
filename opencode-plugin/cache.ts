@@ -5,7 +5,7 @@ export const messagesPackage = "@opencode/ai/providers/anthropic"
 const responsesPackage = "@opencode/ai/providers/openai-compatible-responses"
 
 const cacheRoutes = { "5m": "messages", "1h": "messages", "30m": "responses", "12h": "responses" } as const
-type CacheTTL = keyof typeof cacheRoutes
+export type CacheTTL = keyof typeof cacheRoutes
 type MessagesTTL = "5m" | "1h"
 export const cacheRoute = (ttl: CacheTTL) => cacheRoutes[ttl]
 export const sameVariant = (a: string | undefined, b: string | undefined) => (a ?? "default") === (b ?? "default")

@@ -1,7 +1,7 @@
 import { Plugin } from "@opencode/plugin/tui"
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
 import { cacheRoute, cacheStart, cacheVariants, copilot, copilotCacheRoute, countdown, defaultRouteTTL, messagesPackage, sameVariant, splitVariant, ttlSeconds } from "./cache.ts"
-import { CacheWakeup } from "./rpc.ts"
+import { CacheWakeup, type WakeupStatus } from "./rpc.ts"
 
 function prices(size: number, rates: { input: number; cache: { read: number; write: number } }) {
   const format = (rate: number) => {
@@ -16,6 +16,7 @@ function Sidebar(props: { ctx: Plugin.Context; sessionID: string; variants: Retu
   const [now, setNow] = createSignal(Date.now())
   const interval = setInterval(() => setNow(Date.now()), 1_000)
   onCleanup(() => clearInterval(interval))
+  const wakeup = wakeupStatus(props)
   const usage = createMemo(() => {
     const session = ctx.data.session.get(props.sessionID)
     const selected = ctx.ui.model.current()
@@ -50,7 +51,10 @@ function Sidebar(props: { ctx: Plugin.Context; sessionID: string; variants: Retu
     const size = last.tokens.input + read + write + last.tokens.output + last.tokens.reasoning
     const rates = model?.cost.filter((rate) => !rate.tier || size > rate.tier.size)
       .sort((a, b) => (b.tier?.size ?? 0) - (a.tier?.size ?? 0))[0]
-    return { ttl: duration, read, write, start: duration === undefined ? undefined : cacheStart(messages, index, ttl),
+    const wake = wakeup.state()
+    const refresh = ttl !== "12h" && wake?.modelID === selected.modelID && sameVariant(wake.variant, selected.variant) &&
+      (wake.refreshedAt ?? 0) >= last.time.created ? wake.refreshedAt : undefined
+    return { ttl: duration, read, write, start: duration === undefined ? undefined : refresh ?? cacheStart(messages, index, ttl),
       unknown: extended ? "24h max · TTL unknown" : hosted && model && !route && duration === undefined ? "Auto cache · TTL unknown" : undefined,
       input: hosted && size > 0 && rates && rates.input > 0 && rates.cache.read > 0 ? prices(size, rates) : undefined }
   })
@@ -85,37 +89,39 @@ function Sidebar(props: { ctx: Plugin.Context; sessionID: string; variants: Retu
           </>
         }}
       </Show>
-      <Wakeup ctx={ctx} sessionID={props.sessionID} />
+      <Show when={wakeup.state()} fallback={<text fg={ctx.theme.text.muted}>{wakeup.failed() ? "Auto-wakeup unavailable" : ""}</text>}>
+        {(entry) => <text fg={entry().enabled ? ctx.theme.text.base : ctx.theme.text.muted}>
+          {entry().enabled ? `Auto-wakeup: ${entry().max - entry().used}/${entry().max} left` : "Auto-wakeup off"}
+        </text>}
+      </Show>
     </box>
   )
 }
 
-function Wakeup(props: { ctx: Plugin.Context; sessionID: string }) {
+function wakeupStatus(props: { ctx: Plugin.Context; sessionID: string }) {
   const { ctx } = props
   const wake = ctx.client.rpc(CacheWakeup)
-  const [state, setState] = createSignal<{ enabled: boolean; max: number; used: number }>()
+  const [state, setState] = createSignal<WakeupStatus>()
   const [failed, setFailed] = createSignal(false)
   createEffect(on(() => props.sessionID, (sessionID) => {
     setState(undefined)
+    let active = true
+    onCleanup(() => { active = false })
     wake.status({ sessionID }).then((entry) => {
+      if (!active) return
       setFailed(false)
-      setState(entry)
+      setState(entry as WakeupStatus)
     }, (error) => {
+      if (!active) return
       console.error("cache-maxxing wakeup status failed", error)
       setFailed(true)
     })
   }))
   const stop = wake.events.on("changed", (event) => {
-    if (event.data.sessionID === props.sessionID) setState(event.data)
+    if (event.data.sessionID === props.sessionID) setState(event.data as WakeupStatus)
   })
   onCleanup(stop)
-  return (
-    <Show when={state()} fallback={<text fg={ctx.theme.text.muted}>{failed() ? "Auto-wakeup unavailable" : ""}</text>}>
-      {(entry) => <text fg={entry().enabled ? ctx.theme.text.base : ctx.theme.text.muted}>
-        {entry().enabled ? `Auto-wakeup: ${entry().max - entry().used}/${entry().max} left` : "Auto-wakeup off"}
-      </text>}
-    </Show>
-  )
+  return { state, failed }
 }
 
 export default Plugin.define({

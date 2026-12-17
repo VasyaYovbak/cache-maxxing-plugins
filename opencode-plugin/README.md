@@ -12,7 +12,7 @@ Sidebar cache countdown, USD input estimate, and `/cache` variants for GitHub Co
 3. Run `/reload` in the TUI, or restart OpenCode.
 4. Check: the sidebar shows **Prompt cache** after a Copilot request, and `/cache` lists variants.
 
-Tests: `node test.mjs` (Node 22.18+). The repo's root `opencode.jsonc` enables this plugin locally.
+Tests: `node --test test.mjs test-wakeup.mjs` (Node 22.18+). The repo's root `opencode.jsonc` enables this plugin locally.
 
 ## Sidebar
 
@@ -53,4 +53,6 @@ For other endpoints, use OpenCode's native [`settings.cache.ttl`](https://openco
 
 ## Auto-wakeup
 
-`/auto-cache-wakeup [N]` keeps a 5-minute, 1-hour, or 30-minute cache warm while you are away. It sends a synthetic `hi` about 10 seconds before the cache would expire, using the same prefix, so the provider refreshes it. `N` (default 10, max 50) caps the wakeups. The counter resets when you send a message. Run the command again to turn wakeups off. The sidebar shows the remaining attempts. Wakeups are skipped for 12-hour caches, because reads do not extend that lifetime.
+On OpenCode **2.5.1+**, `/auto-cache-wakeup [N]` keeps supported 5-minute, 1-hour, and 30-minute Copilot caches warm while you are away. About 10 seconds before estimated expiry, it uses OpenCode's transient session generation with the last primary HTTPS request's prompt, tools, cache breakpoints, and cache key. Neither the wakeup prompt nor the response appears in chat, but OpenCode adds the reported tokens to that session's usage. Wakeups are real, billable requests; an unsuccessful attempt can still cost credits. The plugin schedules another wakeup only if the provider reports cached input tokens.
+
+`N` (default 10, max 50) caps attempts. The counter resets when you send a message. Run the command again to turn it off. Replay data is kept only in memory until estimated expiry, so after a restart (or if no replayable request is available), send a normal message to seed it. The sidebar uses confirmed cache hits to update its estimated countdown. Wakeups are skipped for 12-hour caches, WebSocket-only turns, and unsupported payloads; there is no chat-message fallback.

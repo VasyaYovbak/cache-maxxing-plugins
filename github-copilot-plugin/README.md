@@ -32,7 +32,7 @@ The first usable status tick kicks off a background fetch of [GitHub Docs' sourc
 
 ## Auto-wakeup extension
 
-`/auto-cache-wakeup` keeps the cache warm while you are away. About 10 seconds before Copilot's reported expiry it sends a short `hi` (shown as `hi (cache wakeup)`), so the provider refreshes the same prefix. Each wakeup is a real request and is billed like one.
+`/auto-cache-wakeup` keeps the cache warm while you are away. About 10 seconds before Copilot's reported expiry it sends `say phrase "cache warmed"` to refresh the same prefix. Each wakeup is a real request and is billed like one.
 
 | Command | Effect |
 | --- | --- |
